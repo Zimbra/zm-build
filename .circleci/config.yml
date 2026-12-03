@@ -128,6 +128,80 @@ jobs:
          - image: zimbra/zm-base-os:devcore-ubuntu-16.04
       <<: *checkout_job_steps
 
+   checkout_u20_test:
+      working_directory: ~/checkout/zm-build
+      shell: /bin/bash -euo pipefail
+      docker:
+         - image: zimbra/zm-base-os:devcore-ubuntu-20.04
+      steps:
+         - checkout
+         - run:
+            name: Checking out Ubuntu 20 test dependencies
+            command: |
+               mkdir -p ../BUILDS
+               ./build.pl \
+                  --build-type=FOSS \
+                  --build-hostname=build.zimbra.org \
+                  --build-release="$CIRCLE_PROJECT_USERNAME" \
+                  --build-release-no=$(.circleci/misc/glean_version.pl) \
+                  --build-release-candidate=beta \
+                  --build-thirdparty-server=zdev-vm008.eng.zimbra.com \
+                  --deploy-url-prefix="https://files.zimbra.com/dev-releases/$CIRCLE_PROJECT_USERNAME/$CIRCLE_PROJECT_REPONAME/$CIRCLE_BRANCH-$CIRCLE_BUILD_NUM" \
+                  --git-default-branch="$CIRCLE_BRANCH,develop" \
+                  --build-os="UBUNTU20_64" \
+                  --pkg-os-tag="u20" \
+                  --build-no="$CIRCLE_BUILD_NUM" \
+                  --build-ts="$(date -u "+%Y%m%d%H%M%S")" \
+                  --ant-options="-DskipTests=1" \
+                  --no-interactive \
+                  --dump-config-to="$PWD/config.build" \
+                  --stop-after-checkout \
+                  --exclude-git-repos=zm-timezones \
+                  2>&1 \
+               | tee ../BUILDS/checkout-u20-test.log
+
+               sed -i \
+                  -e '/^DUMP_CONFIG_TO/d' \
+                  -e '/^STOP_AFTER_CHECKOUT/d' \
+                  -e '/^INTERACTIVE/d' \
+                  -e '/^BUILD_OS/d' \
+                  -e '/^PKG_OS_TAG/d' \
+                  -e '/^BUILD_ARCH/d' \
+                  -e '/\<UBUNTU20_64\>/d' \
+                  -e '/\<BUILDS\>/d' \
+                  config.build
+         - persist_to_workspace:
+            root: ../..
+            paths:
+               - checkout
+               - .zcs-deps
+
+   build_u20_test:
+      working_directory: ~/checkout/zm-build
+      shell: /bin/bash -euo pipefail
+      environment:
+         - ZIMBRA_OS_TAG: u20
+         - ZIMBRA_BUILD_OS: UBUNTU20_64
+      docker:
+         - image: zimbra/zm-base-os:devcore-ubuntu-20.04
+      steps:
+         - attach_workspace:
+            at: ../..
+         - run:
+            name: Build and verify Ubuntu 20 artifacts
+            command: |
+               rm -f ../BUILDS/checkout-u20-test.log
+               ENV_GIT_UPDATE_INCLUDE=@ \
+                  ./build.pl 2>&1 \
+                     --build-os="$ZIMBRA_BUILD_OS" \
+                     --pkg-os-tag="$ZIMBRA_OS_TAG" \
+                     --no-interactive \
+               | tee -a ../BUILDS/build-${ZIMBRA_OS_TAG}-test.log
+
+               bash .circleci/scripts/verify-build-artifacts.sh ../BUILDS
+         - store_artifacts:
+            path: ../BUILDS/verified-u20
+
    build_u16:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
@@ -319,3 +393,16 @@ workflows:
             requires:
                - app2_ec2_upgrade
             <<: *std_filters
+
+   u20-test:
+      jobs:
+         - checkout_u20_test:
+            filters:
+               branches:
+                  only: feature/ZCICD-215-testbranch
+         - build_u20_test:
+            requires:
+               - checkout_u20_test
+            filters:
+               branches:
+                  only: feature/ZCICD-215-testbranch
