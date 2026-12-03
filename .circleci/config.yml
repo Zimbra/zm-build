@@ -35,8 +35,10 @@ jobs:
             # Execute existing Zimbra build engine directly
             ./build.pl \
               --build-type=NETWORK \
+              --build-release=LIBERTY \
               --build-release-no=10.1.0 \
               --build-release-candidate=GA \
+              --build-thirdparty-server=files.zimbra.com \
               --build-os=<< parameters.platform >> \
               --no-interactive
       - run:
