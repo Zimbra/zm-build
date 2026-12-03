@@ -28,13 +28,14 @@ jobs:
           command: |
             : "${GITHUB_ACCESS_TOKEN:?GITHUB_ACCESS_TOKEN is required}"
             git clone --branch master --depth 1 https://x-access-token:${GITHUB_ACCESS_TOKEN}@github.com/Zimbra/zm-nexus.git ../zm-nexus
+            git clone --branch develop --depth 1 https://x-access-token:${GITHUB_ACCESS_TOKEN}@github.com/Zimbra/zm-network-build.git ../zm-network-build
+            git config --global url."https://x-access-token:${GITHUB_ACCESS_TOKEN}@github.com/Zimbra/".insteadOf "git@github.com:Zimbra/"
       - run:
           name: "Build Zimbra packages and installer (<< parameters.platform >>)"
           no_output_timeout: 45m
           command: |
-            # Execute existing Zimbra build engine directly
-            ./build.pl \
-              --build-type=NETWORK \
+            # The Network wrapper generates NETWORK_* manifests and package scripts in ../zm-build.
+            ../zm-network-build/build.pl \
               --build-release=LIBERTY \
               --build-release-no=10.1.0 \
               --build-release-candidate=GA \
