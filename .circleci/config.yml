@@ -98,7 +98,7 @@ workflows:
     when:
       and:
         - << pipeline.parameters.validate_foss >>
-        - equal: [develop, << pipeline.git.branch >>]
+        - equal: [test_new, << pipeline.git.branch >>]
     jobs:
       - foss_build_and_verify:
           name: foss-ubuntu20
@@ -160,7 +160,7 @@ workflows:
       and:
         - << pipeline.parameters.validate_foss >>
         - not:
-            equal: [develop, << pipeline.git.branch >>]
+            equal: [test_new, << pipeline.git.branch >>]
     jobs:
       - foss_build_and_verify:
           name: foss-ubuntu20
