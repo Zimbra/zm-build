@@ -1,10 +1,5 @@
 version: 2.1
 
-parameters:
-  validate_foss:
-    type: boolean
-    default: false
-
 jobs:
   foss_build_and_verify:
     parameters:
@@ -16,14 +11,20 @@ jobs:
         type: string
       package_type:
         type: string
+      use_nexus:
+        type: boolean
+
     working_directory: ~/zm-build
     shell: /bin/bash -eo pipefail
+
     docker:
       - image: $DOCKER_REGISTRY/zm-base-os:<< parameters.image_tag >>
         auth:
           username: $DOCKER_USER
           password: $DOCKER_PASS
+
     resource_class: large
+
     steps:
       - checkout
 
@@ -36,7 +37,11 @@ jobs:
             : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?Set ZIMBRA_BUILD_THIRDPARTY_SERVER in CircleCI}"
 
       - run:
-          name: Build FOSS installer
+          name: Test FOSS installer verifier
+          command: bash .circleci/scripts/test-verify-foss-installer.sh
+
+      - run:
+          name: Build and verify FOSS installer
           no_output_timeout: 45m
           command: |
             if [ "<< parameters.use_nexus >>" = "true" ]; then
@@ -65,10 +70,12 @@ jobs:
 
             TARBALL_LIST="$(mktemp)"
             trap 'rm -f "$TARBALL_LIST"' EXIT
+
             find ../BUILDS -type f -name 'zcs-*.tgz' -print > "$TARBALL_LIST"
 
             if [ "$(wc -l < "$TARBALL_LIST" | tr -d ' ')" -ne 1 ]; then
               echo "ERROR: Expected exactly one installer tarball." >&2
+              cat "$TARBALL_LIST" >&2
               exit 1
             fi
 
@@ -94,11 +101,10 @@ jobs:
 workflows:
   version: 2
 
-  foss_develop_validation:
+  foss_test_new_validation:
     when:
-      and:
-        - << pipeline.parameters.validate_foss >>
-        - equal: [test_new, << pipeline.git.branch >>]
+      equal: [test_new, << pipeline.git.branch >>]
+
     jobs:
       - foss_build_and_verify:
           name: foss-ubuntu20
@@ -154,60 +160,3 @@ workflows:
           context:
             - docker-dev-registry
             - nexus-dev-artifactory
-
-  foss_non_develop_validation:
-    when:
-      and:
-        - << pipeline.parameters.validate_foss >>
-        - not:
-            equal: [test_new, << pipeline.git.branch >>]
-    jobs:
-      - foss_build_and_verify:
-          name: foss-ubuntu20
-          build_os: UBUNTU20_64
-          os_tag: u20
-          image_tag: devcore-ubuntu-20.04
-          package_type: deb
-          use_nexus: false
-          context:
-            - docker-dev-registry
-
-      - foss_build_and_verify:
-          name: foss-ubuntu22
-          build_os: UBUNTU22_64
-          os_tag: u22
-          image_tag: devcore-ubuntu-22.04
-          package_type: deb
-          use_nexus: false
-          context:
-            - docker-dev-registry
-
-      - foss_build_and_verify:
-          name: foss-ubuntu24
-          build_os: UBUNTU24_64
-          os_tag: u24
-          image_tag: devcore-ubuntu-24.04
-          package_type: deb
-          use_nexus: false
-          context:
-            - docker-dev-registry
-
-      - foss_build_and_verify:
-          name: foss-rhel8
-          build_os: RHEL8_64
-          os_tag: r8
-          image_tag: devcore-centos-8
-          package_type: rpm
-          use_nexus: false
-          context:
-            - docker-dev-registry
-
-      - foss_build_and_verify:
-          name: foss-rhel9
-          build_os: RHEL9_64
-          os_tag: r9
-          image_tag: devcore-centos-9
-          package_type: rpm
-          use_nexus: false
-          context:
-            - docker-dev-registry
