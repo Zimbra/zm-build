@@ -31,10 +31,10 @@ jobs:
       - run:
           name: Check build settings
           command: |
-            : "${ZIMBRA_BUILD_RELEASE:?Set ZIMBRA_BUILD_RELEASE in CircleCI}"
-            : "${ZIMBRA_BUILD_RELEASE_NO:?Set ZIMBRA_BUILD_RELEASE_NO in CircleCI}"
-            : "${ZIMBRA_BUILD_RELEASE_CANDIDATE:?Set ZIMBRA_BUILD_RELEASE_CANDIDATE in CircleCI}"
-            : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?Set ZIMBRA_BUILD_THIRDPARTY_SERVER in CircleCI}"
+            : "${ZIMBRA_BUILD_RELEASE:?Set ZIMBRA_BUILD_RELEASE in CircleCI context}"
+            : "${ZIMBRA_BUILD_RELEASE_NO:?Set ZIMBRA_BUILD_RELEASE_NO in CircleCI context}"
+            : "${ZIMBRA_BUILD_RELEASE_CANDIDATE:?Set ZIMBRA_BUILD_RELEASE_CANDIDATE in CircleCI context}"
+            : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?Set ZIMBRA_BUILD_THIRDPARTY_SERVER in CircleCI context}"
 
       - run:
           name: Test FOSS installer verifier
@@ -45,9 +45,9 @@ jobs:
           no_output_timeout: 45m
           command: |
             if [ "<< parameters.use_nexus >>" = "true" ]; then
-              : "${NEXUS_BASE_URL:?NEXUS_BASE_URL is required}"
-              : "${NEXUS_USER:?NEXUS_USER is required}"
-              : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is required}"
+              : "${NEXUS_BASE_URL:?NEXUS_BASE_URL is required in the CircleCI context}"
+              : "${NEXUS_USER:?NEXUS_USER is required in the CircleCI context}"
+              : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is required in the CircleCI context}"
               export ENV_NEXUS_STRICT=1
               NEXUS_OPTION=--nexus-enabled
             else
@@ -115,7 +115,7 @@ workflows:
           use_nexus: true
           context:
             - docker-dev-registry
-            - nexus-dev-artifactory
+            - foss-test-new
 
       - foss_build_and_verify:
           name: foss-ubuntu22
@@ -126,7 +126,7 @@ workflows:
           use_nexus: true
           context:
             - docker-dev-registry
-            - nexus-dev-artifactory
+            - foss-test-new
 
       - foss_build_and_verify:
           name: foss-ubuntu24
@@ -137,7 +137,7 @@ workflows:
           use_nexus: true
           context:
             - docker-dev-registry
-            - nexus-dev-artifactory
+            - foss-test-new
 
       - foss_build_and_verify:
           name: foss-rhel8
@@ -148,7 +148,7 @@ workflows:
           use_nexus: true
           context:
             - docker-dev-registry
-            - nexus-dev-artifactory
+            - foss-test-new
 
       - foss_build_and_verify:
           name: foss-rhel9
@@ -159,4 +159,4 @@ workflows:
           use_nexus: true
           context:
             - docker-dev-registry
-            - nexus-dev-artifactory
+            - foss-test-new
