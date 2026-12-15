@@ -108,7 +108,7 @@ sub LoadConfiguration($)
          }
          else
          {
-            my $display_val = ( $cfg_name =~ /PASSWORD/i ) ? '********' : $val;
+            my $display_val = ( $cfg_name =~ /PASSWORD/i || $cfg_name eq 'NEXUS_USER' ) ? '********' : $val;
             printf( " %-35s: %-17s : %s\n", $cfg_name, $cmd_hash ? $src : "detected", $display_val );
          }
       }
@@ -166,9 +166,9 @@ sub InitGlobalBuildVars()
          { name => "DUMP_CONFIG_TO",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return undef; }, },
          { name => "CLONE_WORKERS",              type => "=i",  hash_src => \%cmd_hash, default_sub => sub { return 8; }, },
          { name => "NEXUS_ENABLED",              type => "!",   hash_src => \%cmd_hash, default_sub => sub { return 0; }, },
-         { name => "NEXUS_BASE_URL",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return undef; }, },
-         { name => "NEXUS_USER",                 type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return undef; }, },
-         { name => "NEXUS_PASSWORD",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return undef; }, },
+         { name => "NEXUS_BASE_URL",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return $ENV{NEXUS_BASE_URL}; }, },
+         { name => "NEXUS_USER",                 type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return $ENV{NEXUS_USER}; }, },
+         { name => "NEXUS_PASSWORD",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return $ENV{NEXUS_PASSWORD}; }, },
          { name => "NEXUS_JAR_REPO",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return "develop-snapshot"; }, },
          { name => "NEXUS_RAW_REPO",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return "raw-artifacts"; }, },
          { name => "NEXUS_APT_REPO",             type => "=s",  hash_src => \%cmd_hash, default_sub => sub { return "package-repo-apt"; }, },
@@ -679,6 +679,11 @@ sub Build($)
                {
                   $nexus_result = NexusPrefetch( $build_info );
                }
+            }
+
+            if ( $nexus_result eq 'fallback' && $ENV{ENV_NEXUS_STRICT} )
+            {
+               Die("Required Nexus artifact could not be fetched for $dir");
             }
 
             if    ( $nexus_result eq 'skip'     ) { $NEXUS_BUILD_LOG{ $build_info->{dir} } = 'skip';     }

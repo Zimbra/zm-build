@@ -1,7 +1,12 @@
 
 # vim:expandtab:ts=3
 
-version: 2
+version: 2.1
+
+parameters:
+   validate_foss:
+      type: boolean
+      default: false
 
 ############################################################################
 
@@ -121,6 +126,71 @@ references:
 ############################################################################
 
 jobs:
+   foss_validation:
+      parameters:
+         use_nexus:
+            type: boolean
+      working_directory: ~/zm-build
+      shell: /bin/bash -eo pipefail
+      docker:
+         - image: $DOCKER_REGISTRY/zm-base-os:devcore-ubuntu-22.04
+           auth:
+              username: $DOCKER_USER
+              password: $DOCKER_PASS
+      resource_class: large
+      steps:
+         - checkout
+         - run:
+            name: Test FOSS installer verifier
+            command: bash .circleci/tests/test-verify-foss-installer.sh
+         - run:
+            name: Build and verify FOSS installer
+            no_output_timeout: 45m
+            command: |
+               : "${ZIMBRA_BUILD_RELEASE:?ZIMBRA_BUILD_RELEASE is required}"
+               : "${ZIMBRA_BUILD_RELEASE_NO:?ZIMBRA_BUILD_RELEASE_NO is required}"
+               : "${ZIMBRA_BUILD_RELEASE_CANDIDATE:?ZIMBRA_BUILD_RELEASE_CANDIDATE is required}"
+               : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?ZIMBRA_BUILD_THIRDPARTY_SERVER is required}"
+
+               if [ "<< parameters.use_nexus >>" = "true" ]; then
+                  : "${NEXUS_BASE_URL:?NEXUS_BASE_URL is required}"
+                  : "${NEXUS_USER:?NEXUS_USER is required}"
+                  : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is required}"
+                  export ENV_NEXUS_STRICT=1
+                  NEXUS_OPTION=--nexus-enabled
+               else
+                  unset NEXUS_BASE_URL NEXUS_USER NEXUS_PASSWORD
+                  NEXUS_OPTION=--nonexus-enabled
+               fi
+
+               ./build.pl \
+                  --build-type=FOSS \
+                  --build-release="$ZIMBRA_BUILD_RELEASE" \
+                  --build-release-no="$ZIMBRA_BUILD_RELEASE_NO" \
+                  --build-release-candidate="$ZIMBRA_BUILD_RELEASE_CANDIDATE" \
+                  --build-thirdparty-server="$ZIMBRA_BUILD_THIRDPARTY_SERVER" \
+                  --build-os=UBUNTU22_64 \
+                  --pkg-os-tag=u22 \
+                  --build-no="<< pipeline.number >>" \
+                  --git-default-branch="$CIRCLE_BRANCH,develop" \
+                  "$NEXUS_OPTION" \
+                  --no-interactive
+
+               TARBALL_LIST="$(mktemp)"
+               trap 'rm -f "$TARBALL_LIST"' EXIT
+               find ../BUILDS -type f -name 'zcs-*.tgz' -print > "$TARBALL_LIST"
+               if [ "$(wc -l < "$TARBALL_LIST")" -ne 1 ]; then
+                  echo "ERROR: Expected exactly one installer tarball." >&2
+                  exit 1
+               fi
+               TARBALL="$(head -n 1 "$TARBALL_LIST")"
+               bash .circleci/scripts/verify-foss-installer.sh "$TARBALL" \
+                  "$ZIMBRA_BUILD_RELEASE_NO" "$ZIMBRA_BUILD_RELEASE_CANDIDATE" \
+                  "<< pipeline.number >>" UBUNTU22_64
+               (cd "$(dirname "$TARBALL")" && sha256sum "$(basename "$TARBALL")" > "$(basename "$TARBALL").sha256")
+         - store_artifacts:
+            path: ../BUILDS
+
    checkout:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
@@ -185,7 +255,7 @@ jobs:
          - image: zimbra/zm-base-os:core-ubuntu
       <<: *deploy_s3_job_steps
 
-   deploy_ec2@app1_install:
+   deploy_ec2_app1_install:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
       environment:
@@ -196,7 +266,7 @@ jobs:
          - image: zimbra/zm-base-os:core-ubuntu
       <<: *deploy_ec2_job_steps
 
-   deploy_ec2@app1_upgrade:
+   deploy_ec2_app1_upgrade:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
       environment:
@@ -207,7 +277,7 @@ jobs:
          - image: zimbra/zm-base-os:core-ubuntu
       <<: *deploy_ec2_job_steps
 
-   deploy_ec2@app2_install:
+   deploy_ec2_app2_install:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
       environment:
@@ -218,7 +288,7 @@ jobs:
          - image: zimbra/zm-base-os:core-ubuntu
       <<: *deploy_ec2_job_steps
 
-   deploy_ec2@app2_upgrade:
+   deploy_ec2_app2_upgrade:
       working_directory: ~/checkout/zm-build
       shell: /bin/bash -euo pipefail
       environment:
@@ -233,7 +303,30 @@ jobs:
 
 workflows:
    version: 2
+   foss_develop_validation:
+      when:
+         and:
+            - << pipeline.parameters.validate_foss >>
+            - equal: [develop, << pipeline.git.branch >>]
+      jobs:
+         - foss_validation:
+            use_nexus: true
+            context: [docker-dev-registry, nexus-dev-artifactory]
+
+   foss_non_develop_validation:
+      when:
+         and:
+            - << pipeline.parameters.validate_foss >>
+            - not:
+                equal: [develop, << pipeline.git.branch >>]
+      jobs:
+         - foss_validation:
+            use_nexus: false
+            context: [docker-dev-registry]
+
    main:
+      when:
+         not: << pipeline.parameters.validate_foss >>
       jobs:
          - checkout
 
@@ -286,12 +379,12 @@ workflows:
                - build_u16
             <<: *std_filters
 
-         - deploy_ec2@app1_install:
+         - deploy_ec2_app1_install:
             requires:
                - app1_ec2_install
             <<: *std_filters
 
-         - deploy_ec2@app1_upgrade:
+         - deploy_ec2_app1_upgrade:
             requires:
                - app1_ec2_upgrade
             <<: *std_filters
@@ -310,12 +403,12 @@ workflows:
                - build_r6
             <<: *std_filters
 
-         - deploy_ec2@app2_install:
+         - deploy_ec2_app2_install:
             requires:
                - app2_ec2_install
             <<: *std_filters
 
-         - deploy_ec2@app2_upgrade:
+         - deploy_ec2_app2_upgrade:
             requires:
                - app2_ec2_upgrade
             <<: *std_filters
