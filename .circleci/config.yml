@@ -75,4 +75,6 @@ workflows:
     when:
       equal: [zcs, << pipeline.git.branch >>]
     jobs:
-      - zimbra_apache_pilot
+      - zimbra_apache_pilot:
+          context:
+            - foss-test-new
