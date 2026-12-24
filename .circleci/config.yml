@@ -20,13 +20,19 @@ jobs:
       - checkout
 
       - run:
+          name: Install rsync required by zm-build
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y rsync
+
+      - run:
           name: Build only zimbra-apache
           no_output_timeout: 45m
           command: |
-            : "${ZIMBRA_BUILD_RELEASE:?Set ZIMBRA_BUILD_RELEASE in CircleCI project environment variables}"
-            : "${ZIMBRA_BUILD_RELEASE_NO:?Set ZIMBRA_BUILD_RELEASE_NO in CircleCI project environment variables}"
-            : "${ZIMBRA_BUILD_RELEASE_CANDIDATE:?Set ZIMBRA_BUILD_RELEASE_CANDIDATE in CircleCI project environment variables}"
-            : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?Set ZIMBRA_BUILD_THIRDPARTY_SERVER in CircleCI project environment variables}"
+            : "${ZIMBRA_BUILD_RELEASE:?Set ZIMBRA_BUILD_RELEASE in CircleCI context}"
+            : "${ZIMBRA_BUILD_RELEASE_NO:?Set ZIMBRA_BUILD_RELEASE_NO in CircleCI context}"
+            : "${ZIMBRA_BUILD_RELEASE_CANDIDATE:?Set ZIMBRA_BUILD_RELEASE_CANDIDATE in CircleCI context}"
+            : "${ZIMBRA_BUILD_THIRDPARTY_SERVER:?Set ZIMBRA_BUILD_THIRDPARTY_SERVER in CircleCI context}"
 
             GIT_OVERRIDE_ARGS=()
             if [[ -n "<< pipeline.parameters.zm_aspell_branch >>" ]]; then
@@ -56,14 +62,12 @@ jobs:
             PACKAGE_LIST="$(mktemp)"
             trap 'rm -f "$PACKAGE_LIST"' EXIT
             find ../BUILDS -type f -path '*/archives/zimbra-foss/u20/zimbra-apache_*.deb' -print > "$PACKAGE_LIST"
-
             PACKAGE_COUNT="$(wc -l < "$PACKAGE_LIST" | tr -d ' ')"
             if [ "$PACKAGE_COUNT" -lt 1 ]; then
               echo "ERROR: zimbra-apache .deb not found under ../BUILDS" >&2
               find ../BUILDS -type f -name 'zimbra-apache*.deb' -print >&2 || true
               exit 1
             fi
-
             echo "Found $PACKAGE_COUNT zimbra-apache package(s):"
             cat "$PACKAGE_LIST"
 
