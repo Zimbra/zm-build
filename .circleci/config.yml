@@ -73,6 +73,6 @@ jobs:
 workflows:
   zimbra_apache_pilot:
     when:
-      equal: [test_new, << pipeline.git.branch >>]
+      equal: [zcs, << pipeline.git.branch >>]
     jobs:
       - zimbra_apache_pilot
