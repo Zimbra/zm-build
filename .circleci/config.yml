@@ -44,7 +44,7 @@ jobs:
 
             ENV_BUILD_INCLUDE=zm-aspell \
             ENV_PACKAGE_INCLUDE=zimbra-apache \
-              ./build.pl \
+              perl ./build-with-package-map.pl \
                 --build-type=FOSS \
                 --build-release="$ZIMBRA_BUILD_RELEASE" \
                 --build-release-no="$ZIMBRA_BUILD_RELEASE_NO" \
